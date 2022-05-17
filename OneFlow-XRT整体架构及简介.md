@@ -6,8 +6,8 @@ OneFlow-XRT是一个同时支持多个第三方计算引擎的OneFlow运行时�
 
 OneFlow-XRT的整体架构如下，
 
+<img width="1046" alt="截屏2022-05-17 下午3 54 32" src="https://user-images.githubusercontent.com/13991173/168759503-a3ebda4b-af4c-4415-883a-8eb1c7814359.png">
 
-<img width="979" alt="截屏2022-05-17 下午3 37 45" src="https://user-images.githubusercontent.com/13991173/168756093-520b3903-4d27-489a-9b6c-2106f06a359f.png">
 
 ## 划分计算子图
 
