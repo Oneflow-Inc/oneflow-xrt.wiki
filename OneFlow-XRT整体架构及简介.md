@@ -9,7 +9,7 @@ OneFlow-XRT的整体架构如下，
 <img width="1046" alt="截屏2022-05-17 下午3 54 32" src="https://user-images.githubusercontent.com/13991173/168759503-a3ebda4b-af4c-4415-883a-8eb1c7814359.png">
 
 
-## 划分计算子图
+## 划分计算子图(Partition)
 
 根据计算图中每个计算节点是否支持被后端引擎编译，对device、SBP等属性一致的节点进行聚合，被聚合的节点被新的节点（XRT Launch节点）折叠后并在节点内进行子图重建，同时生成子图执行需要的配置信息，包括执行引擎、device、计算精度等。
 
@@ -24,7 +24,7 @@ OneFlow-XRT的整体架构如下，
     节点在合并时可能会互相破坏依赖，导致节点的执行时机发生改变。可以指定`cluster_ignore_pipeline=False`来规避该行为，确保合并后节点的执行时机不变，同时`cluster_ignore_pipeline=False`可能会导致合并的子图变小，将导致后端引擎丧失一些优化机会。
 
 
-## Executable的生成和执行
+## Executable的生成和执行(Build and Run Executable)
 
 在runtime阶段，每个计算子图都可以被编译成一个与引擎相关的Executable，编译的Executable会被缓存起来重复使用。
 
