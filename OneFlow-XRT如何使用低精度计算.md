@@ -6,14 +6,14 @@
 
   对于任意engine，设置`use_fp16=True`可以开启自动混合精度，
 
-```python
-import oneflow as flow
-import oneflow_xrt as ofrt
+  ```python
+  import oneflow as flow
+  import oneflow_xrt as ofrt
 
-m = flow.nn.Linear(3, 4).to("cuda")
-# 设置use_fp16=True开启自动混合精度
-m = ofrt.XRTModule(m, engine=["tensorrt"], use_fp16=True)
-```
+  m = flow.nn.Linear(3, 4).to("cuda")
+  # 设置use_fp16=True开启自动混合精度
+  m = ofrt.XRTModule(m, engine=["tensorrt"], use_fp16=True)
+  ```
 
 - INT8量化计算
 
