@@ -315,7 +315,7 @@ class TestOpKernel : public OpKernel<TestOpContext> {
       OpKernelRegistrar(#OpName)                                    \
           .SetEngine(XrtEngine::TEST)                               \
           .SetDevice({XrtDevice::GPU_CUDA})                         \
-          .SetFactory([]() -> OpKernelBase * {.                     \
+          .SetFactory([]() -> OpKernelBase * {                      \
                         return new KernelType;                      \
                       })
 ```
