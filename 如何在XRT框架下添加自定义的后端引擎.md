@@ -372,7 +372,7 @@ EnableTrainPhase表示该op支持训练，OpKernelRegistrar也提供了其他一
 
 ## CMake编译
 
-在CMakeList.txt中添加一个BUILD_TEST的选项，并在oneflow_xrt/CMakeLists.txt中添加test引擎模块的编译代码，
+在CMakeList.txt中添加一个BUILD_TEST的选项，并在oneflow_xrt/CMakeLists.txt中添加如下test引擎模块的编译代码，
 
 ```cmake
 if(BUILD_TEST)
@@ -441,6 +441,7 @@ class build_ext(setuptools.command.build_ext.build_ext):
                 f"-DOPENVINO_ROOT={env.openvino_root}",
             ]
         elif ext.name == "oneflow_xrt_test":
+            # add BUILD_TEST=ON for oneflow_xrt_test extension
             cmake_args += ["-DBUILD_TEST=ON"]
         else:
             pass
