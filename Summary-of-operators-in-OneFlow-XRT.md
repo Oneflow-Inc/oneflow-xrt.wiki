@@ -1,4 +1,4 @@
-| :-:                   | XLA      | TENSORRT | OPENVINO |
+| OP                   | XLA      | TENSORRT | OPENVINO |
 | --------------------- | -------- | -------- | -------- |
 | adam_update           | &#10004; |          |          |
 | add_n                 | &#10004; | &#10004; | &#10004; |
