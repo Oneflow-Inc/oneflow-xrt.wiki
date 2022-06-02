@@ -2,7 +2,7 @@
 
 - 自动混合精度
 
-  自动混合精度指的是根据算子对精度的敏感度，自动将部分算子从单精度浮点（FP32）转换到半精度浮点（FP16）进行计算。在OneFlow-XRT中，只有TensorRT原生支持自动混合精度，XLA和OpenVINO都不支持，因此XLA和OpenVINO的自动混合精度依赖了OneFlow中的实现。
+  自动混合精度指的是根据算子对精度的敏感度，自动将部分算子从单精度浮点（FP32）转换到半精度浮点（FP16）进行计算。在OneFlow-XRT中，只有TensorRT原生支持自动混合精度，XLA和OpenVINO都不支持，因此XLA和OpenVINO的自动混合精度依赖OneFlow插入cast算子来实现。
 
   对于任意engine，设置`use_fp16=True`可以开启自动混合精度，
 
