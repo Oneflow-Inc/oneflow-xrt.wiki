@@ -22,7 +22,6 @@ function {
   node {
     name: "relu-0"
     device_tag: "cuda"
-    scope_symbol_id: 4611686018427416575
     user_conf {
       op_type_name: "relu"
       input {
@@ -37,8 +36,6 @@ function {
           s: "relu-0/y_0"
         }
       }
-      input_order: "x"
-      output_order: "y"
     }
   }
 }
@@ -46,9 +43,9 @@ function {
 
 在runtime阶段function首先需要被编译成executable，执行function实际上就是feed对应的输入参数去launch这个编译好的executable，同时得到执行的结果，即function的返回值。
 
-在XRT框架下每个后端引擎都有一个与之相对应的executable（比如XLA的XlaExecutable和TensorRT的TrtExecutable），和将function编译成对应executable的compiler（比如XLA的XlaGraphCompiler和TensorRT的TrtGraphCompiler），因此添加一个新的后端引擎，通常只需要添加一个对应的executable和compiler。下面以添加一个自定义的后端引擎Test为例，详细介绍在XRT框架下支持新的后端引擎的具体过程。
+在XRT框架下每个后端引擎都有一个与之相对应的executable（比如XLA的XlaExecutable和TensorRT的TrtExecutable），和将function编译成对应executable的compiler（比如XLA的XlaGraphCompiler和TensorRT的TrtGraphCompiler），因此添加一个新的后端引擎，通常只需要添加一个对应的executable和compiler。下面以添加一个自定义的后端引擎Toy为例，详细介绍在XRT框架下支持新的后端引擎的具体过程。
 
-首先在xrt.proto文件中XrtEngine下增加一个Test引擎字段。
+首先在xrt.proto文件中XrtEngine下增加一个Toy引擎字段。
 
 ```c++
 enum XrtEngine {
@@ -56,24 +53,24 @@ enum XrtEngine {
   XLA = 2;
   TENSORRT = 3;
   TVM = 4;
-  TEST = 5;  // For Test engine
+  TOY = 5;  // For Toy engine
 }
 ```
 
-如果Test引擎针对的硬件不在XrtDevice中，则需要在XrtDevice中增加对应的设备字段。假设我们自定义的Test引擎只支持GPU_CUDA，因此这里就不需要修改XrtDevice了。
+如果Toy引擎针对的硬件不在XrtDevice中，则需要在XrtDevice中增加对应的设备字段。这里我们假设自定义的Toy引擎只支持GPU_CUDA，因此就不需要修改XrtDevice了。
 
-接下来，与XLA和TensorRT一样，我们在compiler目录下创建一个test目录，其余所有与Test引擎相关的代码都将放在该目录下。
+接下来，与XLA和TensorRT一样，我们在`oneflow_xrt/compiler`目录下创建一个toy目录，其余所有与Toy引擎相关的代码都将放在该目录下。
 
-## Test Executable
+## Toy Executable
 
 在增加任何一个后端引擎之前，我们都需要仔细考虑该后端引擎所需的最小执行环境，一个最简单的执行环境包括输入输出、中间结果以及执行具体计算逻辑的硬件代码，这个代码可以是通过codegen自动生成的，也可以是手工实现的。
 
-接下来我们给自定义的Test引擎增加一个对应的TestExecutable。在compiler/test目录下，我们创建文件test_executable.h和test_executable.cpp。
+接下来我们给自定义的Toy引擎增加一个对应的ToyExecutable。在`oneflow_xrt/compiler/toy`目录下，我们创建文件toy_executable.h和toy_executable.cpp。
 
-test_executable.h中定义TestExecutable，TestExecutable必须继承自Executable，并实现Run接口。为了尽可能简单，TestExecutable只包含输出outputs、中间结果tmp_buffers和编排好的函数调用列表func_codes，以及每个函数的输入输出参数对应的buffer序号func_args_。
+toy_executable.h中定义ToyExecutable，ToyExecutable必须继承自Executable，并实现Run接口。为了尽可能简单，ToyExecutable只包含输出outputs、中间结果tmp_buffers和编排好的函数调用列表func_codes，以及每个函数的输入输出参数对应的buffer序号func_args_。
 
 ```c++
-#ifndef ONEFLOW_XRT_COMPILER_TEST_TEST_EXECUTABLE_H_
+#ifndef ONEFLOW_XRT_COMPILER_TOY_TOY_EXECUTABLE_H_
 
 #include "oneflow_xrt/compiler/executable.h"
 #include "oneflow_xrt/compiler/parameter.h"
@@ -92,9 +89,9 @@ struct FuncArgumentIndices {
   std::vector<int> outputs;
 };
 
-class TestExecutable : public Executable {
+class ToyExecutable : public Executable {
  public:
-  TestExecutable(const std::string &name, const int num_inputs,
+  ToyExecutable(const std::string &name, const int num_inputs,
                  const std::vector<Parameter> &outputs,
                  const std::vector<Parameter> &temp_buffers,
                  const std::vector<FuncCode> &func_codes,
@@ -115,30 +112,30 @@ class TestExecutable : public Executable {
 }  // namespace xrt
 }  // namespace oneflow
 
-#endif  // ONEFLOW_XRT_COMPILER_TEST_TEST_EXECUTABLE_H_
+#endif  // ONEFLOW_XRT_COMPILER_TOY_TOY_EXECUTABLE_H_
 ```
 
-在test_executable.cpp中实现Run方法，这里我们只是简单的顺序执行编排好的函数func_codes。
+在toy_executable.cpp中实现Run方法，这里我们只是简单的顺序执行编排好的函数func_codes。
 
 ```c++
-#include "oneflow_xrt/compiler/test/test_executable.h"
+#include "oneflow_xrt/compiler/toy/toy_executable.h"
 
 namespace oneflow {
 namespace xrt {
 
-TestExecutable::TestExecutable(const std::string &name, const int num_inputs,
+ToyExecutable::ToyExecutable(const std::string &name, const int num_inputs,
                                const std::vector<Parameter> &outputs,
                                const std::vector<Parameter> &temp_buffers,
                                const std::vector<FuncCode> &func_codes,
                                const std::vector<FuncArgumentIndices> &func_args)
-    : Executable(name, XrtEngine::TEST),
+    : Executable(name, XrtEngine::TOY),
       num_inputs_(num_inputs),
       outputs_(outputs),
       temp_buffers_(temp_buffers),
       func_codes_(func_codes),
       func_args_(func_args) {}
 
-bool TestExecutable::Run(const std::vector<Parameter> &inputs,
+bool ToyExecutable::Run(const std::vector<Parameter> &inputs,
                          const ExecutableRunOptions &run_options,
                          bool block_until_done) {
   auto PullArgs = [&](const std::vector<int> &indices) {
@@ -180,25 +177,25 @@ bool TestExecutable::Run(const std::vector<Parameter> &inputs,
 }  // namespace oneflow
 ```
 
-目前为止我们已经完成了一个最简单的运行时executable，这个executable甚至有点类似其他框架中提供的最简单的图执行器（graph executor）。接下来我们要介绍如何将一个XRT的子图编译成上面的TestExecutable。
+目前为止我们已经完成了一个最简单的运行时executable，这个executable甚至有点类似其他框架中提供的最简单的图执行器（graph executor）。接下来我们要介绍如何将一个XRT的子图编译成上面的ToyExecutable。
 
-## Test Compiler
+## Toy Compiler
 
 每个后端引擎都对应一个compiler，当我们希望使用某个后端引擎来执行一个XRT子图时，就需要有一个对应的compiler将该子图编译成后端引擎对应的executable。Compiler通常都非常注重编译产物的执行性能，而性能以外的关切点也导致了不同的技术路线，比如对算法通用性、跨平台有高度关切的TVM和XLA采用了LLVM传统编译器的路线，而对于过分看重性能但硬件平台单一的TensorRT更多的则是采用手工优化和tuning相结合的策略。不过这两种技术路线并不是完全对立的，也是在不断地相互借鉴和融合。
 
 在XRT中，所有这些技术方案都是可以被兼容的，你可以根据实际情况自由切换，你也可以把XRT当成实验场所，实现一个自定义的compiler，并在同一套框架下对比不同compiler、不同技术方案的优劣。
 
-回到本文的主题，我们现在需要实现一个TestExecutable对应的compiler，我们也把该compiler叫做TestGraphCompiler。
+回到本文的主题，我们现在需要实现一个ToyExecutable对应的compiler，我们也把该compiler叫做ToyGraphCompiler。
 
-首先在compiler/test目录下新建两个文件test_graph_compiler.h和test_graph_compiler.cpp。在test_graph_compiler.h文件中定义类TestGraphCompiler，TestGraphCompiler必须继承自类GraphCompiler::Impl，并实现对应的Compile接口。
+首先在`oneflow_xrt/compiler/toy`目录下新建两个文件toy_graph_compiler.h和toy_graph_compiler.cpp。在toy_graph_compiler.h文件中定义类ToyGraphCompiler，ToyGraphCompiler必须继承自类GraphCompiler::Impl，并实现对应的Compile接口。
 
 ```c++
-class TestGraphCompiler : public GraphCompiler::Impl {
+class ToyGraphCompiler : public GraphCompiler::Impl {
  public:
-  explicit TestGraphCompiler(const std::string &name)
+  explicit ToyGraphCompiler(const std::string &name)
       : GraphCompiler::Impl(name) {}
 
-  virtual ~TestGraphCompiler() = default;
+  virtual ~ToyGraphCompiler() = default;
 
   std::shared_ptr<Executable> Compile(
       const XrtGraph *graph,
@@ -208,16 +205,16 @@ class TestGraphCompiler : public GraphCompiler::Impl {
 };
 ```
 
-在test_graph_compiler.cpp中实现Compile接口，并注册一个新的graph compiler。在动手实现该接口之前，有必要先解释一下该接口的参数列表，graph表示的是function子图，entry_params表示子图的输入，return_params表示子图的输出，aliases通常在包含模型更新操作时会用到，表明输出和输入是一对别名关系。被alias的输入将生命期延长到了整个子图，并且与对应的输出共享内存，因此也就间接实现了inplace计算的目的。
+在toy_graph_compiler.cpp中实现Compile接口，并注册一个新的graph compiler。在动手实现该接口之前，有必要先解释一下该接口的参数列表，graph表示的是function子图，entry_params表示子图的输入，return_params表示子图的输出，aliases通常在包含模型更新操作时会用到，表明输出和输入是一对别名关系。被alias的输入将生命期延长到了整个子图，并且与对应的输出共享内存，因此也就间接实现了inplace计算的目的。
 
-我们按拓扑顺序遍历子图中的每个节点（或op），依次将节点编译成具体的执行代码，并在合适的位置插入临时buffer。为了方便处理不同类型的op，我们在下面的代码中引入了TestOpContext和TestOpKernel的概念。
+我们按拓扑顺序遍历子图中的每个节点（或op），依次将节点编译成具体的执行代码，并在合适的位置插入临时buffer。为了方便处理不同类型的op，我们在下面的代码中引入了ToyOpContext和ToyOpKernel的概念。
 
 ```c++
-// Register a new graph compiler for TEST engine.
-REGISTER_GRAPH_COMPILER(XrtEngine::TEST, TestGraphCompiler);
+// Register a new graph compiler for TOY engine.
+REGISTER_GRAPH_COMPILER(XrtEngine::TOY, ToyGraphCompiler);
 
 // Realize Compile interface.
-std::shared_ptr<Executable> TestGraphCompiler::Compile(
+std::shared_ptr<Executable> ToyGraphCompiler::Compile(
     const XrtGraph *graph,
     const std::vector<Parameter> &entry_params,
     const std::vector<Parameter> &return_params,
@@ -243,8 +240,8 @@ std::shared_ptr<Executable> TestGraphCompiler::Compile(
       return;
     }
 
-    TestOpContext op_context(node, all_params);
-    auto op_kernel = BuildTestOpKernel(node->type());
+    ToyOpContext op_context(node, all_params);
+    auto op_kernel = BuildToyOpKernel(node->type());
     op_kernel->Compile(&op_context);
 
     func_codes.push_back(op_context.func_code_);
@@ -267,22 +264,22 @@ std::shared_ptr<Executable> TestGraphCompiler::Compile(
     func_args.push_back(std::move(arg_indices));
   });
 
-  return std::make_shared<TestExecutable>(this->name_, entry_params.size(),
+  return std::make_shared<ToyExecutable>(this->name_, entry_params.size(),
                                           return_params, temp_buffers,
                                           func_codes, func_args);
 }
 ```
 
-TestOpContext临时存储编译需要的元信息和编译结果，为TestOpKernel提供必要的接口，TestOpKernel则根据op类型完成单个op的编译过程。上述代码中我们实现了一个将XRT子图编译成TestExecutable的最简单的graph compiler，下面我们将以ReLU op为例，介绍TestOpContext和TestOpKernel是如何对op进行编译的。
+ToyOpContext临时存储编译需要的元信息和编译结果，为ToyOpKernel提供必要的接口，ToyOpKernel则根据op类型完成单个op的编译过程。上述代码中我们实现了一个将XRT子图编译成ToyExecutable的最简单的graph compiler，下面我们将以ReLU op为例，介绍ToyOpContext和ToyOpKernel是如何对op进行编译的。
 
-## Test Kernels
+## Toy Kernels
 
-我们回过头再仔细研究一下TestGraphCompiler的Compile实现，TestOpContext接受两个输入，node和当前所有已经创建过的parameters，经过OpKernel编译后输出函数代码（func_code\_）、中间buffer（tmp_buffers\_），以及函数代码输入和输出对应的parameter names。因此在这个例子中，TestOpContext被设计成如下形式：
+我们回过头再仔细研究一下ToyGraphCompiler的Compile实现，ToyOpContext接受两个输入，node和当前所有已经创建过的parameters，经过OpKernel编译后输出函数代码（func_code\_）、中间buffer（tmp_buffers\_），以及函数代码输入和输出对应的parameter names。因此在这个例子中，ToyOpContext被设计成如下形式：
 
 ```c++
-class TestOpContext {
+class ToyOpContext {
  public:
-  TestOpContext(const XrtNode *node,
+  ToyOpContext(const XrtNode *node,
                 const std::unordered_map<std::string, Parameter> &all_params)
       : node_(node), all_params_(all_params) {}
 
@@ -298,38 +295,38 @@ class TestOpContext {
 };
 ```
 
-对于TestOpKernel，为了处理不同类型的op，我们采用工厂注册模式，并且这种模式还有另一个用处，就是在XRT划分子图时可以用来判断该引擎是否支持某个类型的op。XRT已经将kernel注册接口封装成了一个辅助类OpKernelRegistrar，但同时也要求TestOpKernel必须继承基类OpKernel。
+对于ToyOpKernel，为了处理不同类型的op，我们采用工厂注册模式，并且这种模式还有另一个用处，就是在XRT划分子图时可以用来判断该引擎是否支持某个类型的op。XRT已经将kernel注册接口封装成了一个辅助类OpKernelRegistrar，但同时也要求ToyOpKernel必须继承基类OpKernel。
 
 ```c++
-class TestOpKernel : public OpKernel<TestOpContext> {
+class ToyOpKernel : public OpKernel<ToyOpContext> {
  public:
-  virtual void Compile(TestOpContext *ctx) = 0;
+  virtual void Compile(ToyOpContext *ctx) = 0;
 };
 ```
 
-使用OpKernelRegistrar定义一个用来注册TestOpKernel的宏。
+使用OpKernelRegistrar定义一个用来注册ToyOpKernel的宏。
 
 ```c++
-#define REGISTER_TEST_OP_KERNEL(OpName, KernelType)                 \
-  static auto _test_op_kernel_##OpName##_ __attribute__((unused)) = \
+#define REGISTER_TOY_OP_KERNEL(OpName, KernelType)                  \
+  static auto _toy_op_kernel_##OpName##_ __attribute__((unused)) =  \
       OpKernelRegistrar(#OpName)                                    \
-          .SetEngine(XrtEngine::TEST)                               \
+          .SetEngine(XrtEngine::TOY)                                \
           .SetDevice({XrtDevice::GPU_CUDA})                         \
           .SetFactory([]() -> OpKernelBase * {                      \
                         return new KernelType;                      \
                       })
 ```
 
-最后我们实现一个Relu的OpKernel，填充TestOpContext的func_code\_、tmp_buffers\_以及输入输出arguments。
+最后我们实现一个Relu的OpKernel，填充ToyOpContext的func_code\_、tmp_buffers\_以及输入输出arguments。
 
 ```c++
 void ComputeRelu(const Parameter &input, const Parameter &output) {
   //TODO(hjchen2)
 }
 
-class TestReluOpKernel : public TestOpKernel {
+class ToyReluOpKernel : public ToyOpKernel {
  public:
-  void Compile(TestOpContext *ctx) override {
+  void Compile(ToyOpContext *ctx) override {
     ctx->func_code_ = [](const std::vector<Parameter> &inputs,
                          const std::vector<Parameter> &outputs) {
       CHECK_EQ(inputs.size(), 1);
@@ -360,51 +357,50 @@ class TestReluOpKernel : public TestOpKernel {
 };
 ```
 
-最后将TestReluOpKernel注册到Test引擎对应的OpKernel工厂下。
+最后将ToyReluOpKernel注册到Toy引擎对应的OpKernel工厂下。
 
 ```c++
-REGISTER_TEST_OP_KERNEL(relu, TestReluOpKernel)
+REGISTER_TOY_OP_KERNEL(relu, ToyReluOpKernel)
     .EnableTrainPhase()
     .Finalize();
 ```
 
-EnableTrainPhase表示该op支持训练，OpKernelRegistrar也提供了其他一些接口，比如设置支持的device列表，mutable variables和是否是model update op（model update op会影响子图划分）。
+EnableTrainPhase表示该op支持训练，OpKernelRegistrar也提供了其他一些接口，比如设置支持的device列表，mutable variables（inplace更新）和是否是model update op（model update op会影响子图划分）。
 
 ## CMake编译
 
-在CMakeList.txt中添加一个BUILD_TEST的选项，并在oneflow_xrt/CMakeLists.txt中添加如下test引擎模块的编译代码，
+在CMakeList.txt中添加一个BUILD_TOY的选项，并在oneflow_xrt/CMakeLists.txt中添加如下toy引擎模块的编译代码，
 
 ```cmake
-if(BUILD_TEST)
-  file(GLOB_RECURSE XRT_TEST_SRCS compiler/test/*.cpp)
-  add_library(oneflow_xrt_test ${XRT_TEST_SRCS})
+if(BUILD_TOY)
+  file(GLOB_RECURSE XRT_TOY_SRCS compiler/toy/*.cpp)
+  add_library(oneflow_xrt_toy ${XRT_TOY_SRCS})
   add_dependencies(
-      oneflow_xrt_test
+      oneflow_xrt_toy
       ${XRT_THIRD_PARTY_LIBRARIES})
   target_link_libraries(
-      oneflow_xrt_test
+      oneflow_xrt_toy
       oneflow_xrt
-      oneflow_xrt_proto
       ${XRT_THIRD_PARTY_LIBRARIES})
   target_include_directories(
-      oneflow_xrt_test PRIVATE ${ONEFLOW_INCLUDE_DIR})
+      oneflow_xrt_toy PRIVATE ${ONEFLOW_INCLUDE_DIR})
 endif()
 ```
 
-之后在oneflow_xrt/python目录中添加导出Python模块的代码test_stub.cpp，
+之后在oneflow_xrt/python目录中添加导出Python模块的代码toy_stub.cpp，
 
 ```c++
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-PYBIND11_MODULE(_oneflow_xrt_test_internal, m) {}
+PYBIND11_MODULE(_oneflow_xrt_toy_internal, m) {}
 ```
 
 并在oneflow_xrt/python/CMakeLists.txt中增加如下代码，
 
 ```cmake
-if(BUILD_TEST)
-  oneflow_xrt_add_stub(oneflow_xrt_test test_stub.cpp)
+if(BUILD_TOY)
+  oneflow_xrt_add_stub(oneflow_xrt_toy toy_stub.cpp)
 endif()
 ```
 
@@ -412,49 +408,17 @@ endif()
 
 ## 编译和安装Python wheel包
 
-修改setup.py文件，新增一个test extension的编译，并在build_ext函数中开启BUILD_TEST选项，
+修改setup.py文件，新增一个toy extension的编译，并在build_ext函数中开启BUILD_TOY选项，
 
 ```python
 setup_extension(
-        "oneflow_xrt_test", description=("oneflow_xrt's test extension"),
+    "oneflow_xrt_toy",
+    cmake_args=["-DBUILD_TOY=ON"],
+    description=("oneflow_xrt's toy extension"),
 )
 ```
 
-```python
-class build_ext(setuptools.command.build_ext.build_ext):
-    def build_extension(self, ext):
-        os.makedirs(self.build_temp, exist_ok=True)
-        os.chdir(self.build_temp)
-
-        cmake_args = ["-DCMAKE_BUILD_TYPE=" + env.cmake_build_type]
-
-        if ext.name == "oneflow_xrt_xla":
-            cmake_args += ["-DBUILD_XLA=ON"]
-        elif ext.name == "oneflow_xrt_tensorrt":
-            cmake_args += [
-                "-DBUILD_TENSORRT=ON",
-                f"-DTENSORRT_ROOT={env.tensorrt_root}",
-            ]
-        elif ext.name == "oneflow_xrt_openvino":
-            cmake_args += [
-                "-DBUILD_OPENVINO=ON",
-                f"-DOPENVINO_ROOT={env.openvino_root}",
-            ]
-        elif ext.name == "oneflow_xrt_test":
-            # add BUILD_TEST=ON for oneflow_xrt_test extension
-            cmake_args += ["-DBUILD_TEST=ON"]
-        else:
-            pass
-
-        self.spawn(["cmake", cwd] + cmake_args)
-
-        build_args = ["--config", env.cmake_build_type, "--", "-j"]
-        if not self.dry_run:
-            self.spawn(["cmake", "--build", "."] + build_args)
-        os.chdir(cwd)
-```
-
-执行命令`python3 setup.py install`完成wheel包的编译和安装，最后执行如下代码测试添加的test引擎是否可以正常执行，
+执行命令`python3 setup.py install`完成wheel包的编译和安装，最后执行如下代码测试添加的toy引擎是否可以正常执行，
 
 ```python
 import oneflow as flow
@@ -467,7 +431,7 @@ class ReluGraph(flow.nn.Graph):
     def build(self, input):
         return flow.nn.functional.relu(input)
 
-m = flowrt.XRTModule(ReluGraph(), engine="test")
+m = flowrt.XRTModule(ReluGraph(), engine="toy")
 x = flow.randn(2, 3, device="cuda")
 print(m(x))
 ```
